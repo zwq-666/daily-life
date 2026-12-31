@@ -136,6 +136,7 @@ as $$
 begin
   if (new.role is distinct from old.role or new.status is distinct from old.status)
      and not public.is_admin()
+     and current_user not in ('postgres', 'supabase_admin', 'service_role')
      and coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
     raise exception '只有管理员可以修改 role / status';
   end if;
