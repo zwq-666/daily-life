@@ -238,6 +238,21 @@ drop policy if exists app_settings_admin_write on public.app_settings;
 create policy app_settings_admin_write on public.app_settings
   for update using (public.is_admin()) with check (public.is_admin());
 
+-- ---------- Data API 表权限 ----------
+-- RLS 策略决定“能看哪些行”，但角色先要有表级权限才能访问。
+-- 新项目通过 SQL 建表时必须显式授权，否则报 permission denied。
+grant select on public.announcements, public.app_settings to anon;
+grant select, insert, update, delete on
+  public.profiles, public.habits, public.checkins,
+  public.daily_records, public.announcements,
+  public.admin_logs, public.app_settings
+to authenticated;
+grant all on
+  public.profiles, public.habits, public.checkins,
+  public.daily_records, public.announcements,
+  public.admin_logs, public.app_settings
+to service_role;
+
 -- ---------- 实时同步（Realtime / WebSocket） ----------
 -- 把需要实时推送的表加入 supabase_realtime 发布。
 -- 若某张表已加入会报错，所以用 do 块逐个尝试、忽略已存在。
