@@ -40,6 +40,14 @@
   };
 
   var sb = null;
+  var authLinkType = "";
+  var authLinkError = "";
+  try {
+    var hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    authLinkType = hashParams.get("type") || "";
+    authLinkError = hashParams.get("error_description") || hashParams.get("error") || "";
+  } catch (e) { /* ignore */ }
+  var setPasswordPrompted = false;
   var demoChannel = null;
   var reloadTimer = null;
 
@@ -178,9 +186,16 @@
     sb.auth.getSession().then(function (res) {
       handleSession(res.data.session);
     });
-    sb.auth.onAuthStateChange(function (_event, session) {
+    sb.auth.onAuthStateChange(function (event, session) {
       handleSession(session);
+      if (session && (event === "PASSWORD_RECOVERY" || authLinkType === "invite" || authLinkType === "recovery") && !setPasswordPrompted) {
+        setPasswordPrompted = true;
+        openAuth("setPassword");
+      }
     });
+    if (authLinkError) {
+      setTimeout(function () { toast("邀请链接已失效或已使用，请让制作人重新邀请。"); }, 600);
+    }
   }
 
   function handleSession(session) {
@@ -602,18 +617,25 @@
     state.authMode = mode || "login";
     updateAuthUI();
     $("authModal").classList.remove("hidden");
-    $("authEmail").focus();
+    if (state.authMode === "setPassword") $("authPassword").focus();
+    else $("authEmail").focus();
   }
   function closeAuth() { $("authModal").classList.add("hidden"); }
   function updateAuthUI() {
     var registering = state.authMode === "register";
-    $("authTitle").textContent = registering ? "注册账号" : "登录";
-    $("authSubmit").textContent = registering ? "注册" : "登录";
+    var settingPassword = state.authMode === "setPassword";
+    $("authTitle").textContent = settingPassword ? "设置密码" : (registering ? "注册账号" : "登录");
+    $("authSubmit").textContent = settingPassword ? "保存密码并登录" : (registering ? "注册" : "登录");
     $("authSwitch").textContent = registering ? "已有账号？登录" : "没有账号？注册";
-    $("authSwitch").classList.toggle("hidden", Boolean(config.INVITE_ONLY) && !registering);
-    $("authHint").textContent = config.INVITE_ONLY
-      ? "当前为邀请制：请用制作人邀请的邮箱登录。收到邀请邮件后，按邮件链接设置密码再登录。"
-      : "用邮箱注册即可开始打卡，数据实时同步到你的账号。";
+    $("authSwitch").classList.toggle("hidden", settingPassword || (Boolean(config.INVITE_ONLY) && !registering));
+    $("authEmailLabel").classList.toggle("hidden", settingPassword);
+    $("authEmail").required = !settingPassword;
+    $("authPassword").autocomplete = settingPassword ? "new-password" : "current-password";
+    $("authHint").textContent = settingPassword
+      ? "欢迎来到「日常生活」。请设置你的登录密码，保存后即可开始打卡。"
+      : (config.INVITE_ONLY
+        ? "当前为邀请制：请用制作人邀请的邮箱登录。收到邀请邮件后，按邮件链接设置密码再登录。"
+        : "用邮箱注册即可开始打卡，数据实时同步到你的账号。");
     $("authError").classList.add("hidden");
   }
 
@@ -638,9 +660,11 @@
       var password = $("authPassword").value;
       var submit = $("authSubmit");
       submit.disabled = true;
-      var op = state.authMode === "register"
-        ? sb.auth.signUp({ email: email, password: password })
-        : sb.auth.signInWithPassword({ email: email, password: password });
+      var op = state.authMode === "setPassword"
+        ? sb.auth.updateUser({ password: password })
+        : (state.authMode === "register"
+          ? sb.auth.signUp({ email: email, password: password })
+          : sb.auth.signInWithPassword({ email: email, password: password }));
       op.then(function (res) {
         submit.disabled = false;
         if (res.error) {
@@ -649,10 +673,20 @@
           err.classList.remove("hidden");
           return;
         }
+        var wasSettingPassword = state.authMode === "setPassword";
         closeAuth();
-        toast(state.authMode === "register"
-          ? "注册成功，如需邮箱验证请查收邮件。"
-          : "登录成功，欢迎回来。");
+        if (wasSettingPassword) {
+          authLinkType = "";
+          if (window.history && window.history.replaceState) {
+            window.history.replaceState(null, "", window.location.pathname + window.location.search);
+          }
+          loadSupabaseData();
+        }
+        toast(wasSettingPassword
+          ? "密码设置成功，欢迎来到「日常生活」。"
+          : (state.authMode === "register"
+            ? "注册成功，如需邮箱验证请查收邮件。"
+            : "登录成功，欢迎回来。"));
       });
     });
 
