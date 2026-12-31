@@ -24,5 +24,5 @@ window.APP_CONFIG = {
   // 邀请制开关：true = 关闭公开注册，只能由制作人在 Supabase
   // 控制台邀请用户（Authentication → Users → Invite user）；
   // false = 任何人可邮箱注册。第一版建议保持 true 先小范围试用。
-  INVITE_ONLY: true,
+  INVITE_ONLY: false,
 };
