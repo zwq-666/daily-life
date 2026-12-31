@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>日常生活 · 习惯打卡与日常记录</title>
+  <meta name="description" content="打卡不断签，日子有回望。一条链接打开就能用的习惯打卡与日常记录产品。" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">日</span>
+      <div>
+        <strong>日常生活</strong>
+        <small>打卡不断签，日子有回望</small>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span id="modeBadge" class="badge">加载中…</span>
+      <button id="adminToggle" class="btn btn-ghost hidden" type="button">管理后台</button>
+      <button id="authButton" class="btn btn-primary" type="button">登录</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 访客 / 介绍 -->
+    <section id="hero" class="hero card">
+      <h1>把日子过得有数</h1>
+      <p>每天打卡习惯、记一句话和心情，回头能看见自己坚持了多久。不用下载 App，一条链接打开就能用，数据实时同步。</p>
+      <div class="hero-points">
+        <span>✓ 一键打卡与连续天数</span>
+        <span>✓ 心情 + 一句话日常</span>
+        <span>✓ 周 / 月回顾</span>
+        <span>✓ 换设备实时同步</span>
+      </div>
+      <p id="heroHint" class="muted"></p>
+    </section>
+
+    <!-- 公告 -->
+    <section id="announcements" class="announcements hidden" aria-label="公告"></section>
+
+    <!-- 今日概览 -->
+    <section class="card overview">
+      <div class="overview-main">
+        <div>
+          <p class="muted" id="todayLabel"></p>
+          <h2 id="overviewTitle">今日打卡</h2>
+          <p class="muted" id="overviewSub">添加第一个习惯，开始今天。</p>
+        </div>
+        <div class="ring" id="progressRing" role="img" aria-label="今日完成进度">
+          <span id="progressText">0%</span>
+        </div>
+      </div>
+      <div class="stat-row">
+        <div class="stat"><strong id="statDone">0/0</strong><small>今日完成</small></div>
+        <div class="stat"><strong id="statWeek">0</strong><small>本周打卡</small></div>
+        <div class="stat"><strong id="statBestStreak">0 天</strong><small>最长连续</small></div>
+      </div>
+    </section>
+
+    <!-- 习惯 -->
+    <section class="card">
+      <div class="section-head">
+        <h2>我的习惯</h2>
+        <button id="showCustomHabit" class="btn btn-ghost" type="button">＋ 自定义</button>
+      </div>
+
+      <div id="templates" class="templates" aria-label="习惯模板"></div>
+
+      <form id="customHabitForm" class="inline-form hidden">
+        <input id="customHabitName" type="text" maxlength="20" placeholder="习惯名称，如：背单词" required />
+        <select id="customHabitIcon" aria-label="图标">
+          <option value="⭐">⭐</option><option value="🌅">🌅</option><option value="🏃">🏃</option>
+          <option value="📖">📖</option><option value="💧">💧</option><option value="🧘">🧘</option>
+          <option value="✍️">✍️</option><option value="🎸">🎸</option>
+        </select>
+        <label class="muted">每周
+          <input id="customHabitTarget" type="number" min="1" max="7" value="7" class="small-input" /> 次
+        </label>
+        <button class="btn btn-primary" type="submit">添加</button>
+      </form>
+
+      <ul id="habitList" class="habit-list"></ul>
+      <p id="habitEmpty" class="empty">还没有习惯。点上面的模板，或自定义一个。</p>
+    </section>
+
+    <!-- 日常记录 -->
+    <section class="card">
+      <div class="section-head"><h2>今天的一句话</h2><span id="recordSaved" class="saved hidden">已保存 ✓</span></div>
+      <div id="moodRow" class="mood-row" role="radiogroup" aria-label="今天的心情"></div>
+      <div class="record-row">
+        <input id="recordInput" type="text" maxlength="120" placeholder="今天发生了什么？一句话就够。" />
+        <button id="recordSave" class="btn btn-primary" type="button">保存</button>
+      </div>
+      <p class="muted small">日常记录是私人的：只有你自己能看，管理后台默认看不到内容。</p>
+    </section>
+
+    <!-- 回顾 -->
+    <section class="card">
+      <h2>回顾</h2>
+      <h3 class="subhead">本周</h3>
+      <div id="weekView" class="week-view"></div>
+      <h3 class="subhead">本月打卡热力图</h3>
+      <div id="monthView" class="month-view"></div>
+      <div id="recentRecords" class="recent-records"></div>
+    </section>
+
+    <!-- 管理后台 -->
+    <section id="adminPanel" class="card admin hidden">
+      <div class="section-head">
+        <h2>管理后台 <span class="badge badge-admin">制作人</span></h2>
+        <button id="adminRefresh" class="btn btn-ghost" type="button">刷新数据</button>
+      </div>
+      <p class="muted small">这里只看运营统计和账号状态，不展示用户的私人日常记录内容。</p>
+      <div class="stat-row stat-row-4">
+        <div class="stat"><strong id="adminUsers">–</strong><small>总用户</small></div>
+        <div class="stat"><strong id="adminTodayCheckins">–</strong><small>今日打卡次数</small></div>
+        <div class="stat"><strong id="adminActiveToday">–</strong><small>今日活跃用户</small></div>
+        <div class="stat"><strong id="adminWeekCheckins">–</strong><small>近 7 天打卡</small></div>
+      </div>
+
+      <h3 class="subhead">实时动态</h3>
+      <ul id="activityFeed" class="activity-feed"></ul>
+
+      <h3 class="subhead">发布公告</h3>
+      <form id="announcementForm" class="stack-form">
+        <input id="announcementTitle" type="text" maxlength="60" placeholder="公告标题" required />
+        <textarea id="announcementBody" rows="2" maxlength="500" placeholder="公告内容" required></textarea>
+        <button class="btn btn-primary" type="submit">发布公告</button>
+      </form>
+
+      <div id="adminUserSection" class="hidden">
+        <h3 class="subhead">用户管理</h3>
+        <ul id="adminUserList" class="admin-user-list"></ul>
+      </div>
+    </section>
+
+    <footer class="footer muted small">
+      日常生活 · 制作人运营的产品。数据实时同步，私人记录只有本人可见。
+    </footer>
+  </main>
+
+  <!-- 登录弹窗 -->
+  <div id="authModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <div class="modal-card">
+      <button id="authClose" class="modal-close" type="button" aria-label="关闭">×</button>
+      <h2 id="authTitle">登录</h2>
+      <p id="authHint" class="muted small"></p>
+      <form id="authForm" class="stack-form">
+        <label>邮箱<input id="authEmail" type="email" autocomplete="email" required placeholder="you@example.com" /></label>
+        <label>密码<input id="authPassword" type="password" autocomplete="current-password" required minlength="6" placeholder="至少 6 位" /></label>
+        <button id="authSubmit" class="btn btn-primary btn-block" type="submit">登录</button>
+      </form>
+      <button id="authSwitch" class="link-btn" type="button">没有账号？注册</button>
+      <p id="authError" class="error hidden"></p>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
