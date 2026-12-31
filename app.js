@@ -715,8 +715,9 @@
           ? new Date(m.created_at).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })
           : "";
         var who = m.sender_role === "admin" ? "制作人" : "用户";
+        var readMark = mine ? (m.is_read ? " · 已读" : " · 未读") : "";
         return '<div class="chat-bubble ' + (mine ? "mine" : "theirs") + '">' +
-          esc(m.content) + "<small>" + who + " · " + esc(time) + "</small></div>";
+          esc(m.content) + "<small>" + who + " · " + esc(time) + readMark + "</small></div>";
       }).join("");
       box.scrollTop = box.scrollHeight;
     }
