@@ -18,8 +18,8 @@
 //   前端代码或提交到 GitHub，只能放在服务器端的安全设置里。
 // ============================================================
 window.APP_CONFIG = {
-  SUPABASE_URL: "",        // 例："https://xxxxxxxx.supabase.co"
-  SUPABASE_ANON_KEY: "",   // 例："eyJhbGciOi..."（publishable / anon key）
+  SUPABASE_URL: "https://ybwumaauztzenqoxpwdp.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_gKsGHiDP5R1IGNQWL9VTcg_civGHt7Y",
 
   // 邀请制开关：true = 关闭公开注册，只能由制作人在 Supabase
   // 控制台邀请用户（Authentication → Users → Invite user）；
