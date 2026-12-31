@@ -34,6 +34,7 @@
     activity: [],        // { text, at }
     adminStats: null,    // { users, todayCheckins, activeToday, weekCheckins }
     adminUsers: [],
+    adminAnnouncements: [],
     selectedMood: "",
     showAdmin: false,
     chatMessages: [],    // support_messages
@@ -275,6 +276,7 @@
       sb.from("checkins").select("id,user_id,habit_id,checkin_date,created_at").gte("checkin_date", weekAgo),
       sb.from("checkins").select("id,checkin_date,created_at,habits(name),profiles(email)")
         .order("created_at", { ascending: false }).limit(20),
+      sb.from("announcements").select("*").order("created_at", { ascending: false }).limit(50),
     ]).then(function (results) {
       var profiles = results[0].data || [];
       var weekCheckins = results[1].data || [];
@@ -289,6 +291,7 @@
         weekCheckins: weekCheckins.length,
       };
       state.adminUsers = profiles;
+      state.adminAnnouncements = (results[3] && results[3].data) || [];
       // 动态只展示“谁打卡了什么习惯”，不涉及私人日常记录内容。
       state.activity = recent.map(function (c) {
         var who = (c.profiles && c.profiles.email) || "一位用户";
@@ -411,6 +414,21 @@
         if (res.error) toast("发布失败：" + res.error.message);
         else { toast("公告已发布，用户打开页面即可看到。"); loadSupabaseData(); }
       });
+  }
+
+  function deleteAnnouncement(a) {
+    if (!window.confirm("确定删除公告「" + a.title + "」吗？删除后用户就看不到了。")) return;
+    if (state.mode === "demo") {
+      var data = demoLoad();
+      data.announcements = data.announcements.filter(function (x) { return x.id !== a.id; });
+      demoSave(data, "制作人删除了公告「" + a.title + "」");
+      toast("公告已删除（演示）");
+      return;
+    }
+    sb.from("announcements").delete().eq("id", a.id).then(function (res) {
+      if (res.error) toast("删除失败：" + res.error.message);
+      else { toast("公告已删除。"); loadSupabaseData(); }
+    });
   }
 
   function toggleUserStatus(profile) {
@@ -597,6 +615,24 @@
           return "<li><span>" + esc(a.text) + "</span><time>" + esc(time) + "</time></li>";
         }).join("")
       : '<li class="muted">暂无动态</li>';
+
+    var annList = state.mode === "demo" ? state.announcements : state.adminAnnouncements;
+    $("adminAnnouncementList").innerHTML = annList.length
+      ? annList.map(function (a) {
+          var time = a.created_at ? new Date(a.created_at).toLocaleString("zh-CN", { hour12: false }) : "";
+          return "<li><span><strong>" + esc(a.title) + "</strong> <small class=\"muted\">" +
+            esc(a.body) + " · " + esc(time) + "</small></span>" +
+            '<button type="button" class="btn btn-ghost" data-delete-announcement="' + esc(a.id) + '">删除</button></li>';
+        }).join("")
+      : '<li class="muted">暂无公告</li>';
+    Array.prototype.forEach.call(document.querySelectorAll("[data-delete-announcement]"), function (btn) {
+      btn.addEventListener("click", function () {
+        var a = annList.filter(function (x) {
+          return x.id === btn.getAttribute("data-delete-announcement");
+        })[0];
+        if (a) deleteAnnouncement(a);
+      });
+    });
 
     var showUsers = state.mode === "supabase" && state.adminUsers.length > 0;
     $("adminUserSection").classList.toggle("hidden", !showUsers);
