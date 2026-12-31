@@ -157,6 +157,22 @@
     </div>
   </div>
 
+
+  <!-- 实时聊天：用户联系制作人 / 制作人回复用户 -->
+  <button id="chatFab" class="chat-fab hidden" type="button">💬 <span id="chatFabText">联系制作人</span><span id="chatUnread" class="chat-unread hidden">0</span></button>
+  <section id="chatPanel" class="chat-panel hidden" aria-label="实时聊天">
+    <div class="chat-head">
+      <strong id="chatTitle">和制作人聊聊</strong>
+      <button id="chatClose" class="modal-close" type="button" aria-label="关闭聊天">×</button>
+    </div>
+    <div id="chatUserList" class="chat-user-list hidden"></div>
+    <div id="chatMessages" class="chat-messages"></div>
+    <form id="chatForm" class="chat-form">
+      <input id="chatInput" type="text" maxlength="500" placeholder="输入消息，实时发送…" autocomplete="off" />
+      <button class="btn btn-primary" type="submit">发送</button>
+    </form>
+  </section>
+
   <div id="toast" class="toast hidden" role="status"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>

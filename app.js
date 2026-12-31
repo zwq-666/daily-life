@@ -36,6 +36,9 @@
     adminUsers: [],
     selectedMood: "",
     showAdmin: false,
+    chatMessages: [],    // support_messages
+    chatOpen: false,
+    chatUserId: null,    // 管理员当前查看的用户会话
     authMode: "login",
   };
 
@@ -204,7 +207,7 @@
     } else {
       state.user = null;
       state.profile = null;
-      state.habits = []; state.checkins = []; state.records = [];
+      state.habits = []; state.checkins = []; state.records = []; state.chatMessages = []; state.chatUserId = null;
     }
     loadSupabaseData();
   }
@@ -219,6 +222,7 @@
       jobs.push(sb.from("habits").select("*").eq("archived", false).order("created_at"));
       jobs.push(sb.from("checkins").select("*").order("checkin_date", { ascending: false }).limit(1000));
       jobs.push(sb.from("daily_records").select("*").order("record_date", { ascending: false }).limit(60));
+      jobs.push(sb.from("support_messages").select("*").order("created_at", { ascending: true }).limit(500));
     }
     Promise.all(jobs).then(function (results) {
       state.announcements = (results[0].data || []);
@@ -227,6 +231,7 @@
         state.habits = results[2].data || [];
         state.checkins = results[3].data || [];
         state.records = results[4].data || [];
+        state.chatMessages = (results[5] && results[5].data) || [];
         if (state.profile && state.profile.status === "disabled") {
           toast("这个账号已被管理员停用。");
           sb.auth.signOut();
@@ -248,7 +253,7 @@
     if (!sb || realtimeChannel) return;
     // Realtime 底层走 WebSocket：数据库一有变化，服务器立刻推给所有在线页面。
     realtimeChannel = sb.channel("daily-life-realtime");
-    ["habits", "checkins", "daily_records", "announcements"].forEach(function (table) {
+    ["habits", "checkins", "daily_records", "announcements", "support_messages"].forEach(function (table) {
       realtimeChannel.on(
         "postgres_changes",
         { event: "*", schema: "public", table: table },
@@ -291,6 +296,7 @@
         return { text: who + " 打卡了「" + what + "」", at: c.created_at };
       });
       renderAdmin();
+      renderChat();
     }).catch(function (err) { console.error(err); });
   }
 
@@ -445,6 +451,7 @@
     renderRecord();
     renderReview();
     renderAdmin();
+    renderChat();
   }
 
   function renderAnnouncements() {
@@ -612,6 +619,125 @@
     }
   }
 
+
+  // ---------- 实时聊天（用户 <-> 制作人） ----------
+  function chatUnreadCount() {
+    if (!state.user) return 0;
+    return state.chatMessages.filter(function (m) {
+      return !m.is_read && m.sender_id !== state.user.id;
+    }).length;
+  }
+  function chatThreadUserId() {
+    if (isAdmin() && state.mode === "supabase") return state.chatUserId;
+    return state.user ? state.user.id : null;
+  }
+  function markChatRead() {
+    if (!sb || !state.user || !state.chatOpen) return;
+    var threadId = chatThreadUserId();
+    if (!threadId) return;
+    var unread = state.chatMessages.filter(function (m) {
+      return m.user_id === threadId && !m.is_read && m.sender_id !== state.user.id;
+    });
+    if (!unread.length) return;
+    unread.forEach(function (m) { m.is_read = true; });
+    sb.from("support_messages").update({ is_read: true })
+      .eq("user_id", threadId).eq("is_read", false)
+      .neq("sender_id", state.user.id)
+      .then(function () { renderChat(); });
+  }
+  function renderChat() {
+    var fab = $("chatFab");
+    if (!fab) return;
+    var show = state.mode === "supabase";
+    fab.classList.toggle("hidden", !show);
+    $("chatPanel").classList.toggle("hidden", !(show && state.chatOpen));
+    if (!show) return;
+    var admin = isAdmin();
+    $("chatFabText").textContent = admin ? "用户消息" : "联系制作人";
+    $("chatTitle").textContent = admin ? "用户消息（实时）" : "和制作人聊聊";
+    var unread = chatUnreadCount();
+    var badge = $("chatUnread");
+    badge.textContent = unread > 99 ? "99+" : String(unread);
+    badge.classList.toggle("hidden", unread === 0);
+
+    // 管理员：会话列表 = 给制作人发过消息的用户 + 全部普通用户
+    var list = $("chatUserList");
+    if (admin) {
+      var seen = {};
+      var users = [];
+      state.chatMessages.slice().reverse().forEach(function (m) {
+        if (!seen[m.user_id]) { seen[m.user_id] = true; users.push(m.user_id); }
+      });
+      state.adminUsers.forEach(function (u) {
+        if (u.role !== "admin" && !seen[u.id]) { seen[u.id] = true; users.push(u.id); }
+      });
+      if (!state.chatUserId && users.length) state.chatUserId = users[0];
+      list.classList.toggle("hidden", users.length === 0);
+      list.innerHTML = users.map(function (uid2) {
+        var profile = state.adminUsers.filter(function (u) { return u.id === uid2; })[0];
+        var label = profile ? (profile.email || uid2) : "用户";
+        var n = state.chatMessages.filter(function (m) {
+          return m.user_id === uid2 && !m.is_read && m.sender_role === "user";
+        }).length;
+        return '<button type="button" class="chat-user-chip' +
+          (uid2 === state.chatUserId ? " active" : "") +
+          '" data-chat-user="' + esc(uid2) + '">' + esc(label) +
+          (n ? " (" + n + ")" : "") + "</button>";
+      }).join("");
+      Array.prototype.forEach.call(list.querySelectorAll("[data-chat-user]"), function (btn) {
+        btn.addEventListener("click", function () {
+          state.chatUserId = btn.getAttribute("data-chat-user");
+          renderChat();
+          markChatRead();
+        });
+      });
+    } else {
+      list.classList.add("hidden");
+    }
+
+    var threadId = chatThreadUserId();
+    var box = $("chatMessages");
+    var msgs = threadId ? state.chatMessages.filter(function (m) {
+      return m.user_id === threadId;
+    }) : [];
+    if (!state.user) {
+      box.innerHTML = '<p class="chat-empty">登录后就能和制作人实时聊天了。</p>';
+    } else if (admin && !threadId) {
+      box.innerHTML = '<p class="chat-empty">还没有用户发消息。用户点「联系制作人」后，会话会出现在这里。</p>';
+    } else if (!msgs.length) {
+      box.innerHTML = '<p class="chat-empty">' + (admin
+        ? "这个用户还没发过消息，你可以先打个招呼。"
+        : "有什么想法、问题或建议，直接发给制作人吧，实时送达。") + "</p>";
+    } else {
+      box.innerHTML = msgs.map(function (m) {
+        var mine = state.user && m.sender_id === state.user.id;
+        var time = m.created_at
+          ? new Date(m.created_at).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })
+          : "";
+        var who = m.sender_role === "admin" ? "制作人" : "用户";
+        return '<div class="chat-bubble ' + (mine ? "mine" : "theirs") + '">' +
+          esc(m.content) + "<small>" + who + " · " + esc(time) + "</small></div>";
+      }).join("");
+      box.scrollTop = box.scrollHeight;
+    }
+    if (state.chatOpen) markChatRead();
+  }
+  function sendChatMessage(content) {
+    if (!state.user) { openAuth("login"); toast("先登录，再聊天。"); return; }
+    var admin = isAdmin();
+    var threadId = chatThreadUserId();
+    if (admin && !threadId) { toast("先选择一个用户会话。"); return; }
+    sb.from("support_messages").insert({
+      user_id: threadId,
+      sender_id: state.user.id,
+      sender_role: admin ? "admin" : "user",
+      content: content,
+    }).then(function (res) {
+      if (res.error) toast("发送失败：" + res.error.message);
+      else loadSupabaseData();
+    });
+  }
+
   // ---------- 登录弹窗 ----------
   function openAuth(mode) {
     state.authMode = mode || "login";
@@ -718,6 +844,24 @@
     $("recordSave").addEventListener("click", saveRecord);
     $("recordInput").addEventListener("keydown", function (e) {
       if (e.key === "Enter") saveRecord();
+    });
+
+    $("chatFab").addEventListener("click", function () {
+      if (!state.user) { openAuth("login"); toast("先登录，再聊天。"); return; }
+      state.chatOpen = !state.chatOpen;
+      renderChat();
+      if (state.chatOpen) $("chatInput").focus();
+    });
+    $("chatClose").addEventListener("click", function () {
+      state.chatOpen = false;
+      renderChat();
+    });
+    $("chatForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var content = $("chatInput").value.trim();
+      if (!content) return;
+      $("chatInput").value = "";
+      sendChatMessage(content);
     });
 
     $("announcementForm").addEventListener("submit", function (e) {

@@ -278,3 +278,54 @@ $$;
 -- 把自己设为管理员（先在网站或控制台注册/邀请自己的邮箱后运行）：
 --   update public.profiles set role = 'admin' where email = '你的邮箱';
 -- ============================================================
+
+-- ---------- 实时聊天（用户 <-> 制作人） ----------
+create table if not exists public.support_messages (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  sender_id uuid not null references public.profiles(id) on delete cascade,
+  sender_role text not null check (sender_role in ('user','admin')),
+  content text not null check (char_length(content) between 1 and 1000),
+  is_read boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists support_messages_user_created_idx
+  on public.support_messages (user_id, created_at);
+alter table public.support_messages enable row level security;
+
+drop policy if exists support_select on public.support_messages;
+create policy support_select on public.support_messages
+  for select using (user_id = auth.uid() or public.is_admin());
+drop policy if exists support_insert_user on public.support_messages;
+create policy support_insert_user on public.support_messages
+  for insert with check (
+    sender_id = auth.uid() and user_id = auth.uid() and sender_role = 'user'
+  );
+drop policy if exists support_insert_admin on public.support_messages;
+create policy support_insert_admin on public.support_messages
+  for insert with check (
+    public.is_admin() and sender_id = auth.uid() and sender_role = 'admin'
+  );
+drop policy if exists support_update_read on public.support_messages;
+create policy support_update_read on public.support_messages
+  for update using (
+    (user_id = auth.uid() and sender_role = 'admin')
+    or (public.is_admin() and sender_role = 'user')
+  ) with check (
+    (user_id = auth.uid() and sender_role = 'admin')
+    or (public.is_admin() and sender_role = 'user')
+  );
+
+grant select, insert, update, delete on public.support_messages to authenticated;
+grant all on public.support_messages to service_role;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public'
+      and tablename = 'support_messages'
+  ) then
+    alter publication supabase_realtime add table public.support_messages;
+  end if;
+end $$;
